@@ -28,14 +28,14 @@ struct ExtractedLayoutMapperTruthTests {
         )),
         PlanCase(plan: "plan3", expected: LayoutScore(
             sizeRatio: 1.02, truthBooths: 67, boothsFound: 67, boothLabelsRight: 67, extraBooths: 0,
-            truthDoors: 1, doorsFound: 1, extraDoors: 0, hallOverlap: 0.92
+            truthDoors: 1, doorsFound: 1, extraDoors: 0, hallOverlap: 0.99
         )),
         PlanCase(plan: "plan5", expected: LayoutScore(
-            sizeRatio: 0.87, truthBooths: 306, boothsFound: 272, boothLabelsRight: 262, extraBooths: 0,
+            sizeRatio: 0.87, truthBooths: 306, boothsFound: 273, boothLabelsRight: 267, extraBooths: 0,
             truthDoors: 4, doorsFound: 0, extraDoors: 3, hallOverlap: 0.56
         )),
         PlanCase(plan: "plan6", expected: LayoutScore(
-            sizeRatio: 1.04, truthBooths: 289, boothsFound: 282, boothLabelsRight: 281, extraBooths: 8,
+            sizeRatio: 1.04, truthBooths: 289, boothsFound: 282, boothLabelsRight: 281, extraBooths: 0,
             truthDoors: 2, doorsFound: 2, extraDoors: 0, hallOverlap: 1.0
         ))
     ]

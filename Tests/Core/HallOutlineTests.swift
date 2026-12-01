@@ -60,4 +60,28 @@ struct HallOutlineTests {
 
         #expect(floor.lobby.isEmpty)
     }
+
+    @Test("A free-standing gate across an open side stops the hall and creates a lobby beyond it")
+    func freeStandingGateBoundsHallAndCreatesLobby() {
+        let corridor = [
+            wall(from: SIMD2(0, 0), to: SIMD2(50, 0)),
+            wall(from: SIMD2(0, 0), to: SIMD2(0, 20)),
+            wall(from: SIMD2(0, 20), to: SIMD2(50, 20)),
+            wall(from: SIMD2(50, 0), to: SIMD2(50, 20)),
+            booth(at: SIMD2(10, 10)),
+            booth(at: SIMD2(20, 10)),
+            booth(at: SIMD2(30, 10)),
+            LayoutObject(
+                kind: .door,
+                label: "Gate",
+                placement: Placement(center: SIMD2(40, 10), sizeM: SIMD2(3, 0.3), rotationRadians: .pi / 2),
+                doorFlow: DoorFlow(direction: .both)
+            )
+        ]
+
+        let floor = HallOutline.floor(of: corridor)
+
+        #expect(LayoutGeometry.bounds(of: floor.hall) == BoundingBox(minX: 0, maxX: 40, minY: 0, maxY: 20))
+        #expect(LayoutGeometry.bounds(of: floor.lobby) == BoundingBox(minX: 40, maxX: 50.1, minY: -0.1, maxY: 20.1))
+    }
 }

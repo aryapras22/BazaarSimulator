@@ -20,6 +20,7 @@ enum HallOutline {
     private static let lineToleranceM = 0.5
     private static let doorReachM = 1.5
     private static let runAspect = 4.0
+    private static let freeGateWallClearanceM = 2.5
 
     static func floor(of objects: [LayoutObject]) -> Floor {
         let walls = objects.filter { $0.kind == .wall }.map { Box(LayoutGeometry.bounds(of: $0.placement)) }
@@ -29,17 +30,36 @@ enum HallOutline {
         let booths = objects.filter { $0.kind == .booth }.map(\.placement.center)
         guard !booths.isEmpty else { return Floor(hall: outer.corners, extent: outer.high) }
 
+        let openDoors = objects.filter { $0.kind == .door && $0.doorFlow?.direction != .disabled }
+        let gateSides = freeStandingGateSides(doors: openDoors, walls: walls)
         let hall = smallestBox(
             holding: booths,
-            sidesX: [outer.low.x, outer.high.x] + wallLines(walls, along: 1, outer: outer),
-            sidesY: [outer.low.y, outer.high.y] + wallLines(walls, along: 0, outer: outer)
+            sidesX: [outer.low.x, outer.high.x] + wallLines(walls, along: 1, outer: outer) + gateSides.x,
+            sidesY: [outer.low.y, outer.high.y] + wallLines(walls, along: 0, outer: outer) + gateSides.y
         ) ?? outer
-        let openDoors = objects.filter { $0.kind == .door && $0.doorFlow?.direction != .disabled }
         return Floor(
             hall: hall.corners,
             lobby: lobby(beyond: hall, within: outer, doors: openDoors),
             extent: outer.high
         )
+    }
+
+    /// Doors standing clear of every wall (such as a GATE bar across an open concourse) act as hall boundaries.
+    private static func freeStandingGateSides(doors: [LayoutObject], walls: [Box]) -> (x: [Double], y: [Double]) {
+        guard !walls.isEmpty else { return ([], []) }
+        var sidesX: [Double] = []
+        var sidesY: [Double] = []
+        for door in doors {
+            let center = door.placement.center
+            guard walls.allSatisfy({ $0.distance(to: center) > freeGateWallClearanceM }) else { continue }
+            let bounds = LayoutGeometry.bounds(of: door.placement)
+            if bounds.maxY - bounds.minY > bounds.maxX - bounds.minX {
+                sidesX.append(center.x)
+            } else {
+                sidesY.append(center.y)
+            }
+        }
+        return (sidesX, sidesY)
     }
 
     /// Where the long wall lines running along one axis sit on the other axis.
@@ -137,5 +157,9 @@ private struct Box {
 
     func contains(_ point: SIMD2<Double>) -> Bool {
         point.x >= low.x && point.x <= high.x && point.y >= low.y && point.y <= high.y
+    }
+
+    func distance(to point: SIMD2<Double>) -> Double {
+        simd_distance(point, simd_clamp(point, low, high))
     }
 }
