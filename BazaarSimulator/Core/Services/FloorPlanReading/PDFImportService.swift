@@ -7,8 +7,26 @@ enum PDFImportError: Error {
     case noPermission
 }
 
+struct PrintedTextRun: Sendable, Equatable {
+    let text: String
+    /// Bounding box in rendered page pixels from top-left: [x, y, width, height].
+    let box: [Double]
+}
+
+struct RenderedPDFPage: Sendable {
+    let image: CGImage
+    let textRuns: [PrintedTextRun]
+}
+
 protocol PDFImporting: Sendable {
     func renderFirstPage(of url: URL) throws -> CGImage
+    func loadFirstPage(of url: URL) throws -> RenderedPDFPage
+}
+
+extension PDFImporting {
+    func loadFirstPage(of url: URL) throws -> RenderedPDFPage {
+        RenderedPDFPage(image: try renderFirstPage(of: url), textRuns: [])
+    }
 }
 
 /// A page that is a scan or an exported image is drawn at the pixel size of that image. Shrinking a plan loses its
@@ -29,6 +47,14 @@ struct PDFImportService: PDFImporting {
     }
 
     func renderFirstPage(of url: URL) throws -> CGImage {
+        try loadFirstPage(of: url, extractText: false).image
+    }
+
+    func loadFirstPage(of url: URL) throws -> RenderedPDFPage {
+        try loadFirstPage(of: url, extractText: true)
+    }
+
+    private func loadFirstPage(of url: URL, extractText: Bool) throws -> RenderedPDFPage {
         // The page draws from its document, so the document has to outlive the draw call below.
         let document = PDFDocument(data: try readData(at: url))
         guard let page = document?.page(at: 0) else { throw PDFImportError.unreadable }
@@ -48,9 +74,52 @@ struct PDFImportService: PDFImporting {
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.scaleBy(x: scale, y: scale)
         context.translateBy(x: -bounds.minX, y: -bounds.minY)
-        withExtendedLifetime(document) { page.draw(with: .mediaBox, to: context) }
+        let runs: [PrintedTextRun] = withExtendedLifetime(document) {
+            page.draw(with: .mediaBox, to: context)
+            return extractText ? Self.extractTextRuns(from: page, bounds: bounds, scale: scale) : []
+        }
         guard let image = context.makeImage() else { throw PDFImportError.unreadable }
-        return image
+        return RenderedPDFPage(image: image, textRuns: runs)
+    }
+
+    private static func isTextSeparator(_ codeUnit: unichar) -> Bool {
+        guard let scalar = UnicodeScalar(codeUnit) else { return false }
+        return CharacterSet.whitespacesAndNewlines.contains(scalar) || scalar == "\u{FFFC}"
+    }
+
+    private static func extractTextRuns(from page: PDFPage, bounds: CGRect, scale: CGFloat) -> [PrintedTextRun] {
+        guard let raw = page.string, !raw.isEmpty else { return [] }
+        let nsText = raw as NSString
+        var runs: [PrintedTextRun] = []
+        var location = 0
+        while location < nsText.length {
+            if isTextSeparator(nsText.character(at: location)) {
+                location += 1
+                continue
+            }
+            var end = location + 1
+            while end < nsText.length, !isTextSeparator(nsText.character(at: end)) {
+                end += 1
+            }
+            let range = NSRange(location: location, length: end - location)
+            let word = nsText.substring(with: range)
+            if let rawRect = page.selection(for: range)?.bounds(for: page) {
+                let rect = rawRect.intersection(bounds)
+                if !rect.isNull, !rect.isEmpty, rect.width > 0, rect.height > 0 {
+                    runs.append(PrintedTextRun(
+                        text: word,
+                        box: [
+                            Double((rect.minX - bounds.minX) * scale),
+                            Double((bounds.maxY - rect.maxY) * scale),
+                            Double(rect.width * scale),
+                            Double(rect.height * scale)
+                        ]
+                    ))
+                }
+            }
+            location = end
+        }
+        return runs
     }
 
     private static func pixelsPerPoint(of page: PDFPage, bounds: CGRect) -> CGFloat {

@@ -25,6 +25,9 @@ struct PlanPrintedTextTests {
         #expect(PlanPrintedText.boothNumber(in: ["b08a"]) == "B08A")
         #expect(PlanPrintedText.boothNumber(in: ["fnb12"]) == "FNB12")
         #expect(PlanPrintedText.boothNumber(in: ["PHOTOBOOTH", "2024"]) == nil)
+        #expect(PlanPrintedText.boothNumber(in: ["\u{041C}\u{0417}"]) == "M3")
+        #expect(PlanPrintedText.boothNumber(in: ["ЭЛ7"]) == nil)
+        #expect(PlanPrintedText.boothNumbers(in: ["P03", "P02", "P01"]) == ["P03", "P02", "P01"])
     }
 
     @Test("Bare numbers following room or hall titles are not read as booth numbers")
@@ -70,5 +73,69 @@ struct PlanPrintedTextTests {
         #expect(kept.count == 2)
         #expect(kept.contains { $0.id == "L01" && $0.cls == "MALAYSIA" })
         #expect(kept.contains { $0.cls == "VIP ROOM" })
+    }
+
+    @Test("PrintedTextIndex groups same-baseline words and ignores words outside the box")
+    func indexesEmbeddedTextLines() {
+        let index = PrintedTextIndex(runs: [
+            PrintedTextRun(text: "BOOTH", box: [25, 10, 20, 8]),
+            PrintedTextRun(text: "DOORPRIZE", box: [5, 10, 18, 8]),
+            PrintedTextRun(text: "A12", box: [10, 26, 15, 8]),
+            PrintedTextRun(text: "OUTSIDE", box: [200, 200, 20, 8])
+        ])
+
+        #expect(index.lines(in: [0, 0, 60, 40]) == ["DOORPRIZE BOOTH", "A12"])
+    }
+
+    @Test("Descriptive fixture titles inside booth-colored boxes are extracted while class names stay nil")
+    func extractsFixtureTitle() {
+        #expect(PlanPrintedText.fixtureTitle(in: ["DOORPRIZE", "BOOTH"], excludingClass: "Booth J") == "Doorprize")
+        #expect(PlanPrintedText.fixtureTitle(in: ["SPONSOR", "BOOTH"], excludingClass: "SPONSOR BOOTH") == nil)
+        #expect(PlanPrintedText.fixtureTitle(in: ["HALL 9"], excludingClass: "SPONSOR BOOTH") == nil)
+        #expect(PlanPrintedText.fixtureTitle(in: ["Mosa"], excludingClass: "JAPAN") == nil)
+        #expect(PlanPrintedText.fixtureTitle(in: ["Мosа"], excludingClass: "JAPAN") == nil)
+    }
+
+    @Test("Embedded PDF text fixes OCR booth IDs and demotes titled non-booth boxes")
+    func numbersAndDemotesUsingEmbeddedText() async throws {
+        let blankPage = try #require(CGContext(
+            data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )?.makeImage())
+        let runs = [
+            PrintedTextRun(text: "R08", box: [15, 15, 15, 10]),
+            PrintedTextRun(text: "DOORPRIZE", box: [65, 12, 30, 10]),
+            PrintedTextRun(text: "BOOTH", box: [65, 24, 25, 10])
+        ]
+        let items = [
+            DetectedItem(cls: "INDONESIA", box: [10, 10, 30, 30], id: "RU8"),
+            DetectedItem(cls: "INDONESIA", box: [10, 50, 30, 30], id: "A01"),
+            DetectedItem(cls: "Booth J", box: [60, 10, 40, 30])
+        ]
+
+        let updated = await PlanPrintedText.numberingBooths(items, on: blankPage, textRuns: runs)
+
+        #expect(updated[0].id == "R08")
+        #expect(updated[2].cls == "Doorprize")
+        #expect(updated[2].id == nil)
+    }
+
+    @Test("Untyped booth-sized objects printing a known prefix ID are recovered as booths")
+    func recoversBoothFromUntypedObject() async throws {
+        let blankPage = try #require(CGContext(
+            data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )?.makeImage())
+        let runs = [PrintedTextRun(text: "M3", box: [70, 20, 14, 10])]
+        let items = [
+            DetectedItem(cls: "Booth M", box: [10, 10, 30, 30], id: "M2", legendRgb: [255, 255, 255]),
+            DetectedItem(cls: "object", box: [60, 10, 30, 30])
+        ]
+
+        let recovered = await PlanPrintedText.recoveringObjectBooths(items, on: blankPage, textRuns: runs)
+
+        #expect(recovered[1].cls == "Booth M")
+        #expect(recovered[1].id == "M3")
+        #expect(recovered[1].legendRgb == [255, 255, 255])
     }
 }

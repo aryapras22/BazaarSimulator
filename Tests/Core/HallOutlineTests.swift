@@ -84,4 +84,45 @@ struct HallOutlineTests {
         #expect(LayoutGeometry.bounds(of: floor.hall) == BoundingBox(minX: 0, maxX: 40, minY: 0, maxY: 20))
         #expect(LayoutGeometry.bounds(of: floor.lobby) == BoundingBox(minX: 40, maxX: 50.1, minY: -0.1, maxY: 20.1))
     }
+
+    @Test("An L-shaped multi-wing hall carves out the wall-backed empty corner")
+    func lShapedHallCarvesEmptyCorner() {
+        let objects = [
+            wall(from: SIMD2(0, 0), to: SIMD2(60, 0)),
+            wall(from: SIMD2(0, 0), to: SIMD2(0, 80)),
+            wall(from: SIMD2(60, 0), to: SIMD2(60, 40)),
+            wall(from: SIMD2(30, 40), to: SIMD2(60, 40)),
+            wall(from: SIMD2(30, 40), to: SIMD2(30, 80)),
+            wall(from: SIMD2(0, 80), to: SIMD2(30, 80)),
+            booth(at: SIMD2(15, 15)),
+            booth(at: SIMD2(45, 15)),
+            booth(at: SIMD2(15, 60))
+        ]
+
+        let floor = HallOutline.floor(of: objects)
+
+        #expect(floor.hall.count == 6)
+        #expect(LayoutGeometry.polygonContains(floor.hall, point: SIMD2(45, 15)))
+        #expect(LayoutGeometry.polygonContains(floor.hall, point: SIMD2(15, 60)))
+        #expect(!LayoutGeometry.polygonContains(floor.hall, point: SIMD2(45, 60)))
+    }
+
+    @Test("An empty margin bounded by a wall line is trimmed from the hall")
+    func trimsEmptyMarginAtWall() {
+        let objects = [
+            wall(from: SIMD2(0, 0), to: SIMD2(60, 0)),
+            wall(from: SIMD2(0, 0), to: SIMD2(0, 60)),
+            wall(from: SIMD2(60, 0), to: SIMD2(60, 60)),
+            wall(from: SIMD2(0, 60), to: SIMD2(60, 60)),
+            wall(from: SIMD2(0, 12), to: SIMD2(30, 12)),
+            booth(at: SIMD2(15, 25)),
+            booth(at: SIMD2(45, 25)),
+            booth(at: SIMD2(15, 45)),
+            booth(at: SIMD2(45, 45))
+        ]
+
+        let floor = HallOutline.floor(of: objects)
+
+        #expect(LayoutGeometry.bounds(of: floor.hall).minY == 12)
+    }
 }
