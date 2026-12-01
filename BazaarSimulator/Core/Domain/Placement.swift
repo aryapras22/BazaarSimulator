@@ -1,15 +1,33 @@
 import Foundation
 import simd
 
-/// A round footprint is the oval that fills the placement's box, so equal sides give a circle.
+/// A round footprint is the oval that fills the placement's box, so equal sides give a circle. A triangle,
+/// hexagon or octagon has its corners on that oval, the first one on the box's +x side.
 enum FootprintShape: String, Codable, CaseIterable, Hashable, Sendable {
     case rect
     case round
+    case triangle
+    case hexagon
+    case octagon
 
     var displayName: String {
         switch self {
         case .rect: return "Rectangle"
         case .round: return "Round"
+        case .triangle: return "Triangle"
+        case .hexagon: return "Hexagon"
+        case .octagon: return "Octagon"
+        }
+    }
+
+    /// Points spaced evenly around the box's oval that trace the outline; a rectangle is traced by its corners.
+    var ovalPointCount: Int? {
+        switch self {
+        case .rect: return nil
+        case .round: return 32
+        case .triangle: return 3
+        case .hexagon: return 6
+        case .octagon: return 8
         }
     }
 }

@@ -180,10 +180,22 @@ enum VenueGeometry {
             return frame.part(.cylinder, at: SIMD3(0, height / 2, 0), size: SIMD3(diameter, height, diameter), color: color)
         }
 
+        func prism(_ height: Float, _ color: SIMD4<Float>) -> VenueBlock {
+            let outline = LayoutGeometry.outline(of: object.placement).map { SIMD2<Float>(Float($0.x), Float($0.y)) }
+            let center = object.placement.center
+            return VenueBlock(
+                shape: .polygon(outline), center: SIMD3(Float(center.x), height / 2, Float(center.y)),
+                size: SIMD3(width, height, depth), rotationY: 0, color: color
+            )
+        }
+
+        let isShaped = object.placement.shape != .rect
         switch object.kind {
         case .wall: return box(wallHeight, whiteColor)
         case .block where object.isColumn: return cylinder(Float(object.heightM ?? 3.5), cobaltColor)
+        case .block where isShaped: return prism(Float(object.heightM ?? 0.8), blockColor)
         case .block: return box(Float(object.heightM ?? 0.8), blockColor)
+        case .closedArea where isShaped: return prism(0.15, paleBlueColor)
         default: return box(0.15, paleBlueColor)
         }
     }

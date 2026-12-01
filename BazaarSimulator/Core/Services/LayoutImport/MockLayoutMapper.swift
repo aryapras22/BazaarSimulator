@@ -75,7 +75,7 @@ enum MockLayoutMapper {
     private static func shapedPlacement(from rect: BazaarRectDTO) -> Placement {
         var shaped = placement(from: rect)
         shaped.rotationRadians = (rect.rotationDegrees ?? 0) * .pi / 180
-        shaped.shape = rect.shape?.lowercased() == "round" ? .round : .rect
+        shaped.shape = rect.shape.flatMap { FootprintShape(rawValue: $0.lowercased()) } ?? .rect
         return shaped
     }
 

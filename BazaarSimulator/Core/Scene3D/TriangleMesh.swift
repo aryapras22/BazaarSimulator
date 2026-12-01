@@ -101,7 +101,7 @@ extension TriangleMesh {
         yaw: Double = 0,
         segments: Int = 16
     ) {
-        let segCount = max(segments, 4)
+        let segCount = max(segments, 3)
         let bottomY = center.y - height / 2.0
         let topY = center.y + height / 2.0
         let rim = (0..<segCount).map { index in

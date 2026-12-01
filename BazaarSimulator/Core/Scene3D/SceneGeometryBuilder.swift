@@ -175,8 +175,8 @@ extension SceneGeometryBuilder {
     }
 
     private static func primitivesForObject(_ object: LayoutObject) -> [ShapePrimitive] {
-        if object.placement.shape == .round {
-            return roundPrimitives(object)
+        if let pointCount = object.placement.shape.ovalPointCount {
+            return ovalPrimitives(object, pointCount: pointCount)
         }
         let catalogItem = object.catalogID.flatMap(ObjectCatalog.item)
             ?? ObjectCatalog.defaultItemID(for: object.kind).flatMap(ObjectCatalog.item)
@@ -188,13 +188,13 @@ extension SceneGeometryBuilder {
         return kindDefaultPrimitives(object)
     }
 
-    private static func roundPrimitives(_ object: LayoutObject) -> [ShapePrimitive] {
+    private static func ovalPrimitives(_ object: LayoutObject, pointCount: Int) -> [ShapePrimitive] {
         let catalogItem = object.catalogID.flatMap(ObjectCatalog.item)
         let height = object.heightM ?? catalogItem?.heightM ?? (object.kind == .closedArea ? 0.05 : 0.8)
         let role: MaterialRole = object.isColumn ? .pillar : .slab
         return [.cylinder(
             center: SIMD3(0, height / 2.0, 0), radii: object.placement.sizeM / 2.0,
-            height: height, yaw: 0, segments: 32, role: role
+            height: height, yaw: 0, segments: pointCount, role: role
         )]
     }
 
