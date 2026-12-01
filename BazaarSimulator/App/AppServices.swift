@@ -69,6 +69,11 @@ final class AppServices {
                 "more-market-viii-layout"
             ],
             planNames: ["North Atrium", "Garden Court", "East Annex", "Central Atrium", "South Atrium"]
+        ),
+        MockSeed(
+            name: "Studio Showcase Day",
+            layoutNames: ["two-studio-showcase-layout"],
+            planNames: ["Two Studio Showcase"]
         )
     ]
 

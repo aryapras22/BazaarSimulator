@@ -62,13 +62,16 @@ struct ProjectScreenFactoryTests {
         let activeID = try #require(services.projectSession.activeProjectID)
         let draft = try #require(services.projectSession.draft(for: activeID))
 
-        #expect(services.projectSession.projects.count == 2)
+        #expect(services.projectSession.projects.count == 3)
         #expect(services.initialDestination == .setup(projectID: activeID))
-        #expect(services.projectSession.project(named: "Riverside Weekend Bazaar")?.id == activeID)
-        #expect(draft.layouts.count == 5)
+        #expect(services.projectSession.project(named: "Studio Showcase Day")?.id == activeID)
+        #expect(draft.layouts.count == 1)
         #expect(draft.layouts.allSatisfy { !$0.objects.isEmpty })
         #expect(services.importQueue.legend(for: activeID) != nil)
-        #expect(services.importQueue.files(for: activeID).filter { $0.kind == .floorPlan }.count == 5)
+        #expect(services.importQueue.files(for: activeID).filter { $0.kind == .floorPlan }.count == 1)
+
+        let riverside = try #require(services.projectSession.project(named: "Riverside Weekend Bazaar"))
+        #expect(services.projectSession.draft(for: riverside.id)?.layouts.count == 5)
 
         let first = try #require(services.projectSession.project(named: "Lantern Night Market"))
         let firstDraft = try #require(services.projectSession.draft(for: first.id))

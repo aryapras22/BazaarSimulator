@@ -46,4 +46,12 @@ struct MockLayoutValidationTests {
 
         #expect(LayoutValidator.issues(in: layout).isEmpty)
     }
+
+    @Test("Two Studio Showcase validates with no issues")
+    func twoStudioShowcaseValidatesWithNoIssues() throws {
+        let dto = try MockDataStore.load(BazaarLayoutDTO.self, from: "two-studio-showcase-layout")
+        let layout = MockLayoutMapper.layout(from: dto, legend: PreviewLayouts.sampleLegend)
+
+        #expect(LayoutValidator.issues(in: layout).isEmpty)
+    }
 }
