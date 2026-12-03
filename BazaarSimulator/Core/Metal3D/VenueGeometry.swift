@@ -133,11 +133,11 @@ enum VenueGeometry {
             color: SIMD4<Float>,
             extraTurn: Float = 0
         ) -> VenueBlock {
-            let c = cos(turn), s = sin(turn)
-            let x = local.x * c + local.z * s
-            let z = -local.x * s + local.z * c
+            let cosTurn = cos(turn), sinTurn = sin(turn)
+            let offsetX = local.x * cosTurn + local.z * sinTurn
+            let offsetZ = -local.x * sinTurn + local.z * cosTurn
             return VenueBlock(
-                shape: shape, center: SIMD3(middle.x + x, local.y, middle.y + z), size: size,
+                shape: shape, center: SIMD3(middle.x + offsetX, local.y, middle.y + offsetZ), size: size,
                 rotationY: turn + extraTurn, color: color
             )
         }
