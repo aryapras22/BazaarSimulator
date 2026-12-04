@@ -294,7 +294,7 @@ extension DashboardViewModel {
         var pair = shown
         guard pair.indices.contains(1),
               pair[0].id != id,
-              let chosen = saved.layouts.first(where: { $0.id == id }) ?? session.layout(id: id, in: projectID)
+              let chosen = saved.layout(id: id) ?? session.layout(id: id, in: projectID)
         else { return }
         let baseResult = pendingSavedSwitch?.previousResult ?? simulationResult
         let baseDerived = pendingSavedSwitch?.previousShowsDerivedPair ?? showsDerivedPair
@@ -311,6 +311,12 @@ extension DashboardViewModel {
         } ?? saved.layouts
         if pair == savedPair {
             showSaved(savedID)
+        } else if let stored = SimulationResult(
+            saved: saved, pair: pair, visitorTypes: catalog.visitorTypes, projectLayouts: projectLayouts
+        ) {
+            simulationResult = stored
+            showsDerivedPair = pair != saved.layouts
+            phase = .ready
         } else if let cached = savedSwitchCache.first(where: { $0.layouts == pair }) {
             simulationResult = cached.result
             showsDerivedPair = pair != saved.layouts
@@ -660,15 +666,17 @@ extension DashboardViewModel {
               let bestID = bestLayoutID(in: initial),
               initial.layouts[.two]?.id == bestID
         else { return initial }
-        let reordered = SavedAnalysis(
+        var reordered = SavedAnalysis(
             id: saved.id,
             number: saved.number,
             createdAt: saved.createdAt,
             parameters: saved.parameters,
             layouts: [saved.layouts[1], saved.layouts[0]],
             analyses: [saved.analyses[1], saved.analyses[0]],
-            peakMinute: saved.peakMinute
+            peakMinute: saved.peakMinute,
+            otherLayouts: saved.otherLayouts
         )
+        reordered.name = saved.name
         return SimulationResult(
             saved: reordered, visitorTypes: catalog.visitorTypes, projectLayouts: projectLayouts
         ) ?? initial
@@ -702,9 +710,22 @@ extension DashboardViewModel {
         let layouts = ordered.compactMap { result.layouts[$0] }
         let analyses = ordered.compactMap { result.analyses[$0] }
         guard !ordered.isEmpty, analyses.count == ordered.count else { return }
+        let shownIDs = Set(layouts.map(\.id))
+        let otherLayouts: [SavedAnalysis.MeasuredLayout]? = result.projectRun.map { run in
+            run.layouts.compactMap { layout in
+                guard !shownIDs.contains(layout.id),
+                      let analysis = run.analyses[layout.id]
+                else { return nil }
+                return SavedAnalysis.MeasuredLayout(layout: layout, analysis: analysis)
+            }
+        }
         session.recordAnalysis(
-            layouts: layouts, analyses: analyses, parameters: parameters,
-            peakMinute: result.schedule.peakMinute, in: projectID
+            layouts: layouts,
+            analyses: analyses,
+            parameters: parameters,
+            peakMinute: result.schedule.peakMinute,
+            otherLayouts: otherLayouts?.isEmpty == false ? otherLayouts : nil,
+            in: projectID
         )
     }
 

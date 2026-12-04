@@ -39,10 +39,16 @@ protocol ProjectSessionProtocol: AnyObject {
     func savedAnalyses(for projectID: UUID) -> [SavedAnalysis]
     func latestDisplayedAnalysisID(for projectID: UUID) -> SavedAnalysis.ID?
     /// Keeps a finished analysis as the project's next saved run. Nothing is added when any saved run of the project
-    /// matches the same parameters, layouts in any order, stored measurements, and peak minute.
+    /// matches the same parameters, layouts in any order, stored measurements, and peak minute; a match updates its
+    /// stored other layouts when new ones differ.
     @discardableResult
     func recordAnalysis(
-        layouts: [Layout], analyses: [LayoutAnalysis], parameters: EventParameters, peakMinute: Int, in projectID: UUID
+        layouts: [Layout],
+        analyses: [LayoutAnalysis],
+        parameters: EventParameters,
+        peakMinute: Int,
+        otherLayouts: [SavedAnalysis.MeasuredLayout]?,
+        in projectID: UUID
     ) -> SavedAnalysis?
     /// Marks an analysis as under way, so the sidebar shows a loading row under the project.
     func setAnalysisRunning(_ isRunning: Bool, for projectID: UUID)
@@ -61,6 +67,20 @@ extension ProjectSessionProtocol {
 
     func latestDisplayedAnalysisID(for projectID: UUID) -> SavedAnalysis.ID? {
         savedAnalyses(for: projectID).last?.id
+    }
+
+    @discardableResult
+    func recordAnalysis(
+        layouts: [Layout], analyses: [LayoutAnalysis], parameters: EventParameters, peakMinute: Int, in projectID: UUID
+    ) -> SavedAnalysis? {
+        recordAnalysis(
+            layouts: layouts,
+            analyses: analyses,
+            parameters: parameters,
+            peakMinute: peakMinute,
+            otherLayouts: nil,
+            in: projectID
+        )
     }
 }
 
@@ -345,14 +365,26 @@ final class ProjectSession: ProjectSessionProtocol {
 
     @discardableResult
     func recordAnalysis(
-        layouts: [Layout], analyses: [LayoutAnalysis], parameters: EventParameters, peakMinute: Int, in projectID: UUID
+        layouts: [Layout],
+        analyses: [LayoutAnalysis],
+        parameters: EventParameters,
+        peakMinute: Int,
+        otherLayouts: [SavedAnalysis.MeasuredLayout]? = nil,
+        in projectID: UUID
     ) -> SavedAnalysis? {
         // A run can finish after its project was deleted. Saving it then would leave an orphan folder on disk.
         guard hasProject(projectID) else { return nil }
+        let normalizedOthers = otherLayouts.flatMap { $0.isEmpty ? nil : $0 }
         let existing = savedAnalyses(for: projectID)
-        if let matched = existing.first(where: {
+        if let index = existing.firstIndex(where: {
             $0.matches(parameters: parameters, layouts: layouts, analyses: analyses, peakMinute: peakMinute)
         }) {
+            var matched = existing[index]
+            if let normalizedOthers, matched.otherLayouts != normalizedOthers {
+                matched.otherLayouts = normalizedOthers
+                savedAnalysesByProject[projectID]?[index] = matched
+                store?.save(matched, in: projectID)
+            }
             latestDisplayedAnalysisIDs[projectID] = matched.id
             persistState(for: projectID)
             return nil
@@ -362,7 +394,8 @@ final class ProjectSession: ProjectSessionProtocol {
             parameters: parameters,
             layouts: layouts,
             analyses: analyses,
-            peakMinute: peakMinute
+            peakMinute: peakMinute,
+            otherLayouts: normalizedOthers
         )
         savedAnalysesByProject[projectID, default: []].append(saved)
         latestDisplayedAnalysisIDs[projectID] = saved.id

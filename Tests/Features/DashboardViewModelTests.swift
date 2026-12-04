@@ -740,7 +740,7 @@ extension DashboardViewModelTests {
 }
 
 @MainActor
-private final class GatedAnalysisService: AnalysisServiceProtocol {
+final class GatedAnalysisService: AnalysisServiceProtocol {
     struct Call {
         let layouts: [Layout]
         let parameters: EventParameters

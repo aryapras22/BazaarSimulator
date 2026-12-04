@@ -71,7 +71,7 @@ final class SimulationPlayerViewModel {
         let saved = analysisID.flatMap { session.savedAnalysis(id: $0, in: projectID) }
         // A layout of the saved run is played as the run had it, and any other as the project has it now.
         let pair = layoutIDs?.compactMap { id in
-            saved?.layouts.first { $0.id == id } ?? session.layout(id: id, in: projectID)
+            saved?.layout(id: id) ?? session.layout(id: id, in: projectID)
         }
         switch await SimulationLoader.load(
             projectID: projectID, savedAnalysis: saved, layouts: pair?.isEmpty == false ? pair : nil,
