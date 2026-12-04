@@ -41,7 +41,7 @@ struct BazaarMetaDTO: Decodable, Sendable, Equatable {
     let note: String?
 }
 
-/// The box before any turn. A restricted area may add `shape: "round"` for the oval filling the box,
+/// The box before any turn. A restricted area may add `shape` ("round", "triangle", "hexagon" or "octagon"),
 /// and `rot` in degrees to turn it about the box centre.
 struct BazaarRectDTO: Decodable, Sendable, Equatable {
     let minX: Double

@@ -253,4 +253,21 @@ struct ImportQueueTests {
         #expect(queue.logEntries(for: second).map(\.fileName).allSatisfy { $0 == "b.pdf" })
         #expect(!queue.logEntries(for: second).isEmpty)
     }
+
+    @Test("PDFImportService extracts embedded text runs from vector source PDFs")
+    func loadsVectorTextRunsFromSourcePDFs() throws {
+        let service = PDFImportService()
+        let plan5URL = try #require(Bundle.main.url(forResource: "plan5-source", withExtension: "pdf"))
+        let plan5 = try service.loadFirstPage(of: plan5URL)
+        let plan5Tokens = Set(plan5.textRuns.map(\.text))
+        #expect(plan5Tokens.contains("R08"))
+        #expect(plan5Tokens.contains("K29"))
+        #expect(plan5Tokens.contains("M02A"))
+
+        let plan6URL = try #require(Bundle.main.url(forResource: "plan6-source", withExtension: "pdf"))
+        let plan6 = try service.loadFirstPage(of: plan6URL)
+        let plan6Tokens = Set(plan6.textRuns.map(\.text))
+        #expect(plan6Tokens.contains("M3"))
+        #expect(plan6.textRuns.allSatisfy { $0.box[0] >= 0 && $0.box[1] >= 0 })
+    }
 }

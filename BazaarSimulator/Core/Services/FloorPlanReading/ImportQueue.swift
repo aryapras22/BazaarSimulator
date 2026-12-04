@@ -198,9 +198,9 @@ final class ImportQueue: ImportQueueing {
             log("No legend has been read for this project", for: file, severity: .failure)
             throw FloorPlanReadingError.noLegend
         }
-        let page = try renderPage(of: file.url, loggedFor: file)
+        let page = try loadPage(of: file.url, loggedFor: file)
         setState(.reading(progress: 0.03, step: "Matching legend..."), for: file.id)
-        let match = LegendMatcher.bestMatchIndex(for: page, among: readLegends.map(\.legend))
+        let match = LegendMatcher.bestMatchIndex(for: page.image, among: readLegends.map(\.legend))
         let chosen = readLegends[match ?? 0]
         let legendName = chosen.file.url.lastPathComponent
         log(match == nil ? "No legend colours found, using \(legendName)" : "Matched \(legendName)", for: file)
@@ -222,6 +222,12 @@ final class ImportQueue: ImportQueueing {
     private func renderPage(of url: URL, loggedFor file: ImportFile) throws -> CGImage {
         let page = try pdf.renderFirstPage(of: url)
         log("Rendered \(url.lastPathComponent), \(page.width) x \(page.height) px", for: file)
+        return page
+    }
+
+    private func loadPage(of url: URL, loggedFor file: ImportFile) throws -> RenderedPDFPage {
+        let page = try pdf.loadFirstPage(of: url)
+        log("Rendered \(url.lastPathComponent), \(page.image.width) x \(page.image.height) px", for: file)
         return page
     }
 

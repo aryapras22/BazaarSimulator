@@ -5,6 +5,25 @@ import Testing
 
 @Suite
 struct LayoutGeometryTests {
+    @Test("A hexagon holds its centre but not the corners of its box")
+    func hexagonContainsCentreButNotBoxCorner() {
+        let hexagon = Placement(center: SIMD2(5, 5), sizeM: SIMD2(2, 2), shape: .hexagon)
+
+        #expect(LayoutGeometry.contains(hexagon, point: SIMD2(5, 5)))
+        #expect(LayoutGeometry.contains(hexagon, point: SIMD2(5.95, 5)))
+        #expect(!LayoutGeometry.contains(hexagon, point: SIMD2(5.9, 5.9)))
+    }
+
+    @Test("A booth in a hexagon's box corner does not overlap it")
+    func boothInHexagonBoxCornerDoesNotOverlap() {
+        let hexagon = Placement(center: SIMD2(5, 5), sizeM: SIMD2(2, 2), shape: .hexagon)
+        let square = Placement(center: SIMD2(5, 5), sizeM: SIMD2(2, 2))
+        let booth = Placement(center: SIMD2(5.9, 5.7), sizeM: SIMD2(0.2, 0.2))
+
+        #expect(LayoutGeometry.intersects(square, booth))
+        #expect(!LayoutGeometry.intersects(hexagon, booth))
+    }
+
     @Test("Corners of a 90 degree rotated 2 x 4 rect match the swapped dimensions")
     func rotatedCorners() {
         let placement = Placement(

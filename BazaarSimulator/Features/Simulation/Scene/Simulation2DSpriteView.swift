@@ -319,6 +319,20 @@ final class Venue2DScene: SKScene {
         return node
     }
 
+    /// Drawn unturned, since the caller turns the node; plan y runs down, so each point flips to the scene's y-up.
+    private func outlineNode(for placement: Placement) -> SKShapeNode {
+        var unturned = placement
+        unturned.rotationRadians = 0
+        var points = LayoutGeometry.outline(of: unturned).map { point in
+            CGPoint(
+                x: CGFloat(point.x - unturned.center.x) * pointsPerMetre,
+                y: CGFloat(unturned.center.y - point.y) * pointsPerMetre
+            )
+        }
+        points.append(points[0])
+        return SKShapeNode(points: &points, count: points.count)
+    }
+
     private func makeObjectNode(for object: LayoutObject, in layout: Layout, legend: Legend) -> SKShapeNode {
         let size = CGSize(
             width: CGFloat(object.placement.sizeM.x) * pointsPerMetre,
@@ -338,6 +352,8 @@ final class Venue2DScene: SKScene {
         } else if object.kind == .block, object.isColumn {
             let diameter = min(size.width, size.height)
             node = SKShapeNode(ellipseOf: CGSize(width: diameter, height: diameter))
+        } else if object.placement.shape != .rect {
+            node = outlineNode(for: object.placement)
         } else {
             node = SKShapeNode(rectOf: size, cornerRadius: 2)
         }

@@ -133,11 +133,11 @@ enum VenueGeometry {
             color: SIMD4<Float>,
             extraTurn: Float = 0
         ) -> VenueBlock {
-            let c = cos(turn), s = sin(turn)
-            let x = local.x * c + local.z * s
-            let z = -local.x * s + local.z * c
+            let cosTurn = cos(turn), sinTurn = sin(turn)
+            let offsetX = local.x * cosTurn + local.z * sinTurn
+            let offsetZ = -local.x * sinTurn + local.z * cosTurn
             return VenueBlock(
-                shape: shape, center: SIMD3(middle.x + x, local.y, middle.y + z), size: size,
+                shape: shape, center: SIMD3(middle.x + offsetX, local.y, middle.y + offsetZ), size: size,
                 rotationY: turn + extraTurn, color: color
             )
         }
@@ -180,10 +180,22 @@ enum VenueGeometry {
             return frame.part(.cylinder, at: SIMD3(0, height / 2, 0), size: SIMD3(diameter, height, diameter), color: color)
         }
 
+        func prism(_ height: Float, _ color: SIMD4<Float>) -> VenueBlock {
+            let outline = LayoutGeometry.outline(of: object.placement).map { SIMD2<Float>(Float($0.x), Float($0.y)) }
+            let center = object.placement.center
+            return VenueBlock(
+                shape: .polygon(outline), center: SIMD3(Float(center.x), height / 2, Float(center.y)),
+                size: SIMD3(width, height, depth), rotationY: 0, color: color
+            )
+        }
+
+        let isShaped = object.placement.shape != .rect
         switch object.kind {
         case .wall: return box(wallHeight, whiteColor)
         case .block where object.isColumn: return cylinder(Float(object.heightM ?? 3.5), cobaltColor)
+        case .block where isShaped: return prism(Float(object.heightM ?? 0.8), blockColor)
         case .block: return box(Float(object.heightM ?? 0.8), blockColor)
+        case .closedArea where isShaped: return prism(0.15, paleBlueColor)
         default: return box(0.15, paleBlueColor)
         }
     }

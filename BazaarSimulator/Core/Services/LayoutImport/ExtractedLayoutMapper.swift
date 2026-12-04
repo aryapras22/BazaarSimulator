@@ -6,6 +6,9 @@ enum ExtractedLayoutMapper {
 
     static let marginM = 1.0
     static let minWallThicknessM = 0.2
+    static let minBoothSideM = 0.8
+    private static let floorBoothMarginM = 0.5
+    private static let floorBoothMinShare = 0.8
     /// The extractor reads no scale. Booths measure 2 to 3 m on the sample plans, so the median booth is taken as 2.5 m
     /// until the user calibrates.
     static let assumedBoothSideM = 2.5
@@ -41,7 +44,9 @@ enum ExtractedLayoutMapper {
             SIMD2<Double>((pxX - origin.x) / pixelsPerMetre + marginM, (pxY - origin.y) / pixelsPerMetre + marginM)
         }
 
+        let zeroPrefixes = zeroPaddedBoothPrefixes(in: plan.items)
         var unlabeled = 0
+        var unlabeledBoothIDs: Set<UUID> = []
         var objects: [LayoutObject] = []
         var markers: [LayoutMarker] = []
         for item in plan.items where item.cls != "door" {
@@ -52,7 +57,10 @@ enum ExtractedLayoutMapper {
                 continue
             }
             if let object = object(for: item, legend: legend, placement: frame, unlabeled: &unlabeled) {
-                objects.append(object)
+                if object.kind == .booth, item.validBoothID == nil {
+                    unlabeledBoothIDs.insert(object.id)
+                }
+                objects.append(normalizedBoothLabel(object, zeroPaddedPrefixes: zeroPrefixes))
             }
         }
 
@@ -66,12 +74,10 @@ enum ExtractedLayoutMapper {
         objects += furniture(from: plan.items) { rect(of: $0, metres: metres, pixelsPerMetre: pixelsPerMetre) }
         objects = closingSideDoors(TableSpacing.apply(to: objects))
         let floor = HallOutline.floor(of: objects)
-        var layout = Layout(
+        objects = dropExteriorBooths(in: objects, floor: floor, unlabeledBoothIDs: unlabeledBoothIDs)
+        return buildLayout(
             id: id,
-            name: name,
-            sizeM: floor.extent + SIMD2<Double>(repeating: marginM),
-            hall: floor.hall,
-            lobby: floor.lobby,
+            floor: floor,
             objects: objects,
             markers: markers,
             source: LayoutSource(
@@ -80,10 +86,6 @@ enum ExtractedLayoutMapper {
                     + "(\(DimensionInput.text(for: pixelsPerMetre)) px/m)."
             )
         )
-        for index in layout.objects.indices where layout.objects[index].kind.hasOpenSides {
-            layout.objects[index].openSides = OpenSideInference.defaultSide(for: layout.objects[index], in: layout)
-        }
-        return layout
     }
 
     /// The legend entry with the item's colour, else the one with its name.
@@ -185,7 +187,7 @@ enum ExtractedLayoutMapper {
         legend: Legend,
         placement: Placement,
         unlabeled: inout Int
-    ) -> LayoutObject {
+    ) -> LayoutObject? {
         if isHallClass(item.cls) {
             return ObjectCatalog.detectedEntertainment(label: "Stage", placement: placement)
         }
@@ -201,15 +203,112 @@ enum ExtractedLayoutMapper {
                 reviewState: .detected
             )
         }
-        unlabeled += item.id == nil ? 1 : 0
+        guard min(placement.sizeM.x, placement.sizeM.y) >= minBoothSideM else { return nil }
+        let label: String
+        if let validID = item.validBoothID {
+            label = validID
+        } else {
+            unlabeled += 1
+            label = "U\(unlabeled)"
+        }
         let matched = category(for: item, in: legend)
         return LayoutObject(
             kind: .booth,
-            label: item.id ?? "U\(unlabeled)",
+            label: label,
             placement: placement,
             categoryID: matched?.id,
             boothType: matched?.type,
             reviewState: .detected
         )
+    }
+}
+
+extension ExtractedLayoutMapper {
+    /// Collects single-letter prefixes whose IDs use a leading `0` (such as `N01`), so `NO4` is fixed to `N04`.
+    private static func zeroPaddedBoothPrefixes(in items: [DetectedItem]) -> Set<Character> {
+        var prefixes: Set<Character> = []
+        for item in items {
+            guard let id = item.validBoothID,
+                  let match = id.wholeMatch(of: #/([A-Z])0[0-9]+[A-Z]?/#),
+                  let first = match.1.first else { continue }
+            prefixes.insert(first)
+        }
+        return prefixes
+    }
+
+    private static func normalizedBoothLabel(
+        _ object: LayoutObject,
+        zeroPaddedPrefixes: Set<Character>
+    ) -> LayoutObject {
+        guard object.kind == .booth,
+              let match = object.label.wholeMatch(of: #/([A-Z])O([0-9]+[A-Z]?)/#),
+              let first = match.1.first,
+              zeroPaddedPrefixes.contains(first) else { return object }
+        var normalized = object
+        normalized.label = "\(first)0\(match.2)"
+        return normalized
+    }
+
+    /// Drops unlabeled booth artifacts detected outside walled hall/lobby boundaries when most booths sit inside.
+    private static func dropExteriorBooths(
+        in objects: [LayoutObject],
+        floor: HallOutline.Floor,
+        unlabeledBoothIDs: Set<UUID>
+    ) -> [LayoutObject] {
+        guard objects.contains(where: { $0.kind == .wall }), !floor.hall.isEmpty else { return objects }
+        let booths = objects.filter { $0.kind == .booth }
+        guard !booths.isEmpty else { return objects }
+        func isOnFloor(_ point: SIMD2<Double>) -> Bool {
+            isPointOnFloor(point, polygon: floor.hall) || isPointOnFloor(point, polygon: floor.lobby)
+        }
+        let onFloorCount = booths.count { isOnFloor($0.placement.center) }
+        guard Double(onFloorCount) / Double(booths.count) >= floorBoothMinShare else { return objects }
+        return objects.filter { object in
+            guard object.kind == .booth, unlabeledBoothIDs.contains(object.id) else { return true }
+            return isOnFloor(object.placement.center)
+        }
+    }
+
+    private static func isPointOnFloor(_ point: SIMD2<Double>, polygon: [SIMD2<Double>]) -> Bool {
+        guard polygon.count >= 3 else { return false }
+        if LayoutGeometry.polygonContains(polygon, point: point) { return true }
+        return distanceToPolygon(point, polygon: polygon) <= floorBoothMarginM
+    }
+
+    private static func distanceToPolygon(_ point: SIMD2<Double>, polygon: [SIMD2<Double>]) -> Double {
+        var best = Double.infinity
+        for index in polygon.indices {
+            let start = polygon[index]
+            let end = polygon[(index + 1) % polygon.count]
+            let edge = end - start
+            let lengthSquared = simd_length_squared(edge)
+            let projection = lengthSquared > 1e-12
+                ? min(max(simd_dot(point - start, edge) / lengthSquared, 0), 1) : 0
+            best = min(best, simd_distance(point, start + edge * projection))
+        }
+        return best
+    }
+
+    private static func buildLayout(
+        id: UUID,
+        floor: HallOutline.Floor,
+        objects: [LayoutObject],
+        markers: [LayoutMarker],
+        source: LayoutSource
+    ) -> Layout {
+        var layout = Layout(
+            id: id,
+            name: source.name,
+            sizeM: floor.extent + SIMD2<Double>(repeating: marginM),
+            hall: floor.hall,
+            lobby: floor.lobby,
+            objects: objects,
+            markers: markers,
+            source: source
+        )
+        for index in layout.objects.indices where layout.objects[index].kind.hasOpenSides {
+            layout.objects[index].openSides = OpenSideInference.defaultSide(for: layout.objects[index], in: layout)
+        }
+        return layout
     }
 }
