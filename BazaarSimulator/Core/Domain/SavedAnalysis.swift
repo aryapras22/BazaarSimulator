@@ -5,6 +5,20 @@ import Foundation
 /// the project do not change it. The simulator's replay is not kept: it is large, and it is made again from the
 /// same layout and parameters when a simulator opens.
 struct SavedAnalysis: Identifiable, Codable, Hashable, Sendable {
+    /// A project layout outside the saved pair, kept with its measurements from the same run.
+    struct MeasuredLayout: Codable, Equatable, Sendable {
+        let layout: Layout
+        let analysis: LayoutAnalysis
+
+        init(layout: Layout, analysis: LayoutAnalysis) {
+            self.layout = layout
+            // Replays are regenerated when a simulator opens and must not affect stored-measurement equality.
+            var stored = analysis
+            stored.replay = nil
+            self.analysis = stored
+        }
+    }
+
     let id: UUID
     var name: String
     let number: Int
@@ -14,6 +28,8 @@ struct SavedAnalysis: Identifiable, Codable, Hashable, Sendable {
     let analyses: [LayoutAnalysis]
     /// Minute of the day the simulation showed the venue busiest.
     let peakMinute: Int
+    /// Project layouts outside the saved pair that were measured in the same run.
+    var otherLayouts: [MeasuredLayout]?
 
     init(
         id: UUID = UUID(),
@@ -22,7 +38,8 @@ struct SavedAnalysis: Identifiable, Codable, Hashable, Sendable {
         parameters: EventParameters,
         layouts: [Layout],
         analyses: [LayoutAnalysis],
-        peakMinute: Int
+        peakMinute: Int,
+        otherLayouts: [MeasuredLayout]? = nil
     ) {
         self.id = id
         self.name = "Run \(number)"
@@ -32,6 +49,17 @@ struct SavedAnalysis: Identifiable, Codable, Hashable, Sendable {
         self.layouts = layouts
         self.analyses = analyses
         self.peakMinute = peakMinute
+        self.otherLayouts = otherLayouts.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    func layout(id: Layout.ID) -> Layout? {
+        layouts.first { $0.id == id }
+            ?? otherLayouts?.first { $0.layout.id == id }?.layout
+    }
+
+    func analysis(for layoutID: Layout.ID) -> LayoutAnalysis? {
+        analyses.first { $0.layoutID == layoutID }
+            ?? otherLayouts?.first { $0.layout.id == layoutID }?.analysis
     }
 
     /// True when a run used the same inputs and produced the same stored measurements and peak minute.

@@ -45,8 +45,28 @@ struct ExtractorFloorPlanReader: FloorPlanReading {
         name: String,
         onEvent: @escaping @MainActor @Sendable (PlanReadingEvent) -> Void
     ) async throws -> ExtractedLayout {
+        try await readPlan(
+            RenderedPDFPage(image: page, textRuns: []),
+            legendPage: legendPage,
+            legend: legend,
+            name: name,
+            onEvent: onEvent
+        )
+    }
+
+    func readPlan(
+        _ page: RenderedPDFPage,
+        legendPage: CGImage,
+        legend: Legend,
+        name: String,
+        onEvent: @escaping @MainActor @Sendable (PlanReadingEvent) -> Void
+    ) async throws -> ExtractedLayout {
         onEvent(.progress(0.08, step: "Scanning plan..."))
-        let detected = try await detectPlan(page, legendPage: legendPage) { progress, step in
+        let detected = try await detectPlan(
+            page.image,
+            legendPage: legendPage,
+            textRuns: page.textRuns
+        ) { progress, step in
             onEvent(.progress(progress, step: step))
         }
         let itemSummary = Self.itemSummary(of: detected)
@@ -76,6 +96,7 @@ struct ExtractorFloorPlanReader: FloorPlanReading {
     func detectPlan(
         _ page: CGImage,
         legendPage: CGImage,
+        textRuns: [PrintedTextRun] = [],
         onStage: @escaping @MainActor @Sendable (Double, String) -> Void = { _, _ in }
     ) async throws -> DetectedPlan {
         let reading = try await PlanExtractor.plan(
@@ -87,22 +108,26 @@ struct ExtractorFloorPlanReader: FloorPlanReading {
             Task { @MainActor in onStage(stage.progress, stage.step) }
         }
         onStage(0.65, "Reading zone labels...")
+        let classNames = reading.legend.map(\.label)
         let named = await PlanPrintedText.keepingNamedPaperWhiteBoxes(
             reading.items.map(Self.detectedItem),
-            classNames: reading.legend.map(\.label),
-            on: page
+            classNames: classNames,
+            on: page,
+            textRuns: textRuns
         )
         onStage(0.75, "Reading booth numbers...")
-        let numbered = await PlanPrintedText.numberingBooths(named, on: page)
+        let numbered = await PlanPrintedText.numberingBooths(named, on: page, textRuns: textRuns)
+        let recovered = await PlanPrintedText.recoveringObjectBooths(numbered, on: page, textRuns: textRuns)
         let items = await PlanPrintedText.addingPrintedGates(
-            numbered,
-            classNames: reading.legend.map(\.label),
-            on: page
+            recovered,
+            classNames: classNames,
+            on: page,
+            textRuns: textRuns
         )
         onStage(0.90, "Reading scale...")
         return DetectedPlan(
             items: items,
-            printedPixelsPerMetre: await PlanPrintedText.pixelsPerMetre(from: items, on: page)
+            printedPixelsPerMetre: await PlanPrintedText.pixelsPerMetre(from: items, on: page, textRuns: textRuns)
         )
     }
 

@@ -10,14 +10,13 @@ struct BoundingBox: Hashable, Sendable {
 
 enum LayoutGeometry {
     private static let epsilon = 1e-6
-    private static let roundOutlineSegments = 32
 
     /// The footprint as a convex polygon: the four corners of a rectangle, or points around an oval.
     static func outline(of placement: Placement) -> [SIMD2<Double>] {
-        guard placement.shape == .round else { return corners(of: placement) }
+        guard let pointCount = placement.shape.ovalPointCount else { return corners(of: placement) }
         let radii = placement.sizeM / 2.0
-        return (0..<roundOutlineSegments).map { index in
-            let angle = 2.0 * Double.pi * Double(index) / Double(roundOutlineSegments)
+        return (0..<pointCount).map { index in
+            let angle = 2.0 * Double.pi * Double(index) / Double(pointCount)
             return toWorld(local: SIMD2<Double>(radii.x * cos(angle), radii.y * sin(angle)), in: placement)
         }
     }
@@ -94,12 +93,18 @@ enum LayoutGeometry {
         let local = toLocal(point: point, in: placement)
         let halfW = placement.sizeM.x / 2.0 + tolerance
         let halfH = placement.sizeM.y / 2.0 + tolerance
-        guard placement.shape == .round else {
+        switch placement.shape {
+        case .rect:
             return abs(local.x) <= halfW + epsilon && abs(local.y) <= halfH + epsilon
+        case .round:
+            guard halfW > epsilon, halfH > epsilon else { return false }
+            let scaled = local / SIMD2<Double>(halfW, halfH)
+            return simd_length_squared(scaled) <= 1 + epsilon
+        case .triangle, .hexagon, .octagon:
+            var grown = placement
+            grown.sizeM = SIMD2<Double>(2 * halfW, 2 * halfH)
+            return polygonContains(outline(of: grown), point: point)
         }
-        guard halfW > epsilon, halfH > epsilon else { return false }
-        let scaled = local / SIMD2<Double>(halfW, halfH)
-        return simd_length_squared(scaled) <= 1 + epsilon
     }
 
     static func containsCircle(center: SIMD2<Double>, diameter: Double, point: SIMD2<Double>) -> Bool {

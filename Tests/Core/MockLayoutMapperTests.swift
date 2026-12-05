@@ -59,6 +59,26 @@ struct MockLayoutMapperTests {
         #expect(!ObjectCatalog.namesEntertainment("DECOR"))
     }
 
+    @Test("A fixture's shape name maps to its footprint, and an unknown name stays a rectangle")
+    func fixtureShapeNameMapsToFootprint() throws {
+        let json = """
+        {"meta": {"name": "Shapes", "sheet": "Shapes", "world": {"w": 10, "h": 10}},
+         "hall": [[0, 0], [10, 0], [10, 10], [0, 10]], "lobby": [], "doors": [], "outerDoors": [],
+         "gates": [{"id": "Entrance", "sx": 1, "sy": 1}], "exitPt": {"id": "Exit", "sx": 9, "sy": 9},
+         "booths": [], "tables": [], "columns": [], "pilasters": [], "closed": [],
+         "fixtures": [
+           {"label": "DESK", "kind": "fixture", "x0": 2, "x1": 4, "y0": 2, "y1": 4, "shape": "Hexagon"},
+           {"label": "DESK", "kind": "fixture", "x0": 6, "x1": 8, "y0": 2, "y1": 4, "shape": "star"}
+         ]}
+        """
+        let dto = try JSONDecoder().decode(BazaarLayoutDTO.self, from: Data(json.utf8))
+
+        let shapes = MockLayoutMapper.layout(from: dto, legend: sampleLegend).objects
+            .filter { $0.label == "DESK" }.map(\.placement.shape)
+
+        #expect(shapes == [.hexagon, .rect])
+    }
+
     @Test("A rect maps to the right center and size")
     func rectMapsToCenterAndSize() {
         let rect = BazaarRectDTO(minX: 10.0, maxX: 16.0, minY: 20.0, maxY: 24.0)

@@ -138,9 +138,9 @@ struct GenericInspector: View {
                     Text(shape.displayName).tag(shape)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .labelsHidden()
-            .help("A round shape fills the width and length as an oval; equal sides make a circle")
+            .help("Round fills the width and length as an oval; the other shapes put their corners on that oval")
         }
     }
 }
