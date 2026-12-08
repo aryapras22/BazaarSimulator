@@ -73,10 +73,24 @@ final class SimulationPlayerViewModel {
         let pair = layoutIDs?.compactMap { id in
             saved?.layout(id: id) ?? session.layout(id: id, in: projectID)
         }
-        switch await SimulationLoader.load(
-            projectID: projectID, savedAnalysis: saved, layouts: pair?.isEmpty == false ? pair : nil,
-            session: session, analysisService: analysisService, catalog: catalog
-        ) {
+        let layouts = pair?.isEmpty == false ? pair : nil
+        let measuredBySaved = saved.map { run in
+            (layouts ?? run.layouts).prefix(LayoutID.allCases.count).allSatisfy { layout in
+                run.layout(id: layout.id) == layout && run.analysis(for: layout.id) != nil
+            }
+        } ?? false
+        let outcome = if let saved, measuredBySaved {
+            await SimulationLoader.loadSingle(
+                layoutID: layoutID, savedAnalysis: saved, layouts: layouts,
+                draft: session.draft(for: projectID), analysisService: analysisService, catalog: catalog
+            )
+        } else {
+            await SimulationLoader.load(
+                projectID: projectID, savedAnalysis: saved, layouts: layouts,
+                session: session, analysisService: analysisService, catalog: catalog
+            )
+        }
+        switch outcome {
         case .needsLayouts:
             phase = .needsLayouts
         case .ready(let loaded):
@@ -276,8 +290,11 @@ final class SimulationPlayerViewModel {
         }
         return density
     }
+}
 
-    // MARK: 3D
+// MARK: 3D
+
+extension SimulationPlayerViewModel {
 
     /// The venue for the 3D view, built the first time it is needed.
     func venue() -> SimulationVenue? {

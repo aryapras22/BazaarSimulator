@@ -122,4 +122,47 @@ enum SimulationLoader {
         )
         return .ready(result)
     }
+
+    /// Loads only the played layout of a saved run at its recorded peak minute so a replay cache miss never
+    /// simulates the rest of the project.
+    static func loadSingle(
+        layoutID: LayoutID,
+        savedAnalysis: SavedAnalysis,
+        layouts layoutsToAnalyse: [Layout]? = nil,
+        draft: ProjectDraft? = nil,
+        analysisService: any AnalysisServiceProtocol,
+        catalog: PresetCatalog
+    ) async -> Result {
+        let candidateLayouts = Array((layoutsToAnalyse ?? savedAnalysis.layouts).prefix(LayoutID.allCases.count))
+        let targetIndex = layoutID.rawValue - 1
+        guard candidateLayouts.indices.contains(targetIndex) else {
+            return .needsLayouts(count: candidateLayouts.count)
+        }
+        let targetLayout = candidateLayouts[targetIndex]
+        let parameters = savedAnalysis.parameters
+        let legend = draft?.legend ?? Legend()
+        let schedule = DaySchedule(parameters: parameters, peakMinute: savedAnalysis.peakMinute)
+        let analyses = await analysisService.analyses(
+            for: [targetLayout],
+            parameters: parameters,
+            visitorTypes: catalog.visitorTypes,
+            focus: schedule.window,
+            legend: legend,
+            onLiveFrame: nil
+        )
+        guard !Task.isCancelled, analyses.count == 1, let analysis = analyses.first else { return .cancelled }
+
+        let projectLayouts = draft?.layouts ?? []
+        let name = LayoutNames.name(of: targetLayout, in: projectLayouts, place: layoutID)
+        let outcome = OutcomeBuilder.build(
+            layoutID: layoutID, name: name, analysis: analysis, schedule: schedule
+        )
+        return .ready(SimulationResult(
+            outcomes: [layoutID: outcome],
+            layouts: [layoutID: targetLayout],
+            analyses: [layoutID: analysis],
+            visitorTypes: catalog.visitorTypes,
+            schedule: schedule
+        ))
+    }
 }
