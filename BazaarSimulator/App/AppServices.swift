@@ -20,7 +20,9 @@ final class AppServices {
         let queue = importQueue ?? ImportQueue(pdf: PDFImportService(), reader: ExtractorFloorPlanReader())
         self.importQueue = queue
         self.projectSession = session
-        self.analysisService = analysisService ?? AnalysisService()
+        self.analysisService = analysisService ?? AnalysisService(
+            replayCache: LaunchOptions.isRunningTests ? nil : FileReplayCacheStore()
+        )
         self.presetCatalog = presetCatalog ?? PresetCatalog.bundled()
 
         // Each seed is read by its own scripted queue so that projects created afterwards go through the extractor.

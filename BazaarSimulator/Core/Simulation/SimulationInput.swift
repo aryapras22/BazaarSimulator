@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything one run needs.
-struct SimulationInput: Sendable, Hashable {
+struct SimulationInput: Codable, Sendable, Hashable {
     var layout: Layout
     var parameters: EventParameters
     var visitorTypes: [VisitorType]

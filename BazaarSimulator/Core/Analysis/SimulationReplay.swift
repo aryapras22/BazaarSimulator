@@ -19,7 +19,7 @@ struct PlanFrame: Codable, Sendable, Equatable {
 }
 
 /// Which cells of the plan a visitor can stand on.
-struct WalkableMask: Sendable, Equatable {
+nonisolated struct WalkableMask: Codable, Sendable, Equatable {
     let origin: SIMD2<Double>
     let cellSizeM: Double
     let columns: Int
@@ -43,7 +43,7 @@ struct WalkableMask: Sendable, Equatable {
     }
 }
 
-struct ReplayVisitor: Sendable, Equatable {
+nonisolated struct ReplayVisitor: Codable, Sendable, Equatable {
     /// Stays the same across frames, so playback can move a visitor smoothly between them.
     let id: Int
     /// Layout meters.
@@ -58,8 +58,8 @@ struct ReplayVisitor: Sendable, Equatable {
 
 /// What the simulation looked like through the busiest window: where visitors were, and how often
 /// each stretch of floor had been walked.
-struct SimulationReplay: Sendable, Equatable {
-    struct Frame: Sendable, Equatable {
+nonisolated struct SimulationReplay: Codable, Sendable, Equatable {
+    nonisolated struct Frame: Codable, Sendable, Equatable {
         let visitors: [ReplayVisitor]
         /// People who have walked into each tile of floor since the window opened.
         let footfall: [UInt16]
